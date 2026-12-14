@@ -97,7 +97,6 @@
   </div>
   <div class="panel" id="panel-more">
     <div class="more-list">
-      <div class="item" onclick="resetData()"><div class="info"><div class="title">重置为原始数据</div><div class="meta">恢复表格初始内容</div></div></div>
       <div class="item" onclick="exportData()"><div class="info"><div class="title">导出备份</div><div class="meta">下载 JSON 文件</div></div></div>
       <div class="item" onclick="document.getElementById('importFile').click()"><div class="info"><div class="title">导入备份</div><div class="meta">从 JSON 文件恢复</div></div></div>
       <input type="file" id="importFile" accept=".json" style="display:none" onchange="handleImport(event)">
@@ -232,7 +231,6 @@ function openAddPay() { document.getElementById('payDate').valueAsDate = new Dat
 function closeModals() { document.querySelectorAll('.modal').forEach(m => m.classList.remove('show')); }
 function addDue(e) { e.preventDefault(); dues.push({ id: Date.now(), name: document.getElementById('dueName').value, amount: Number(document.getElementById('dueAmount').value), date: document.getElementById('dueDate').value, note: document.getElementById('dueNote').value }); save(); closeModals(); document.getElementById('dueName').value = ''; document.getElementById('dueAmount').value = ''; document.getElementById('dueNote').value = ''; switchTab('dues'); }
 function addPay(e) { e.preventDefault(); pays.push({ id: Date.now(), amount: Number(document.getElementById('payAmount').value), date: document.getElementById('payDate').value, note: document.getElementById('payNote').value }); save(); closeModals(); document.getElementById('payAmount').value = ''; document.getElementById('payNote').value = ''; switchTab('pays'); }
-function resetData() { if (confirm('确定重置为原始表格数据？所有本地修改将丢失。')) { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem('carLoanTracker_v1'); load(); switchTab('overview'); } }
 function exportData() { const blob = new Blob([JSON.stringify({ dues, pays }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'car-loan-backup.json'; a.click(); }
 function handleImport(e) { const file = e.target.files[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { const p = JSON.parse(reader.result); if (Array.isArray(p.dues) && Array.isArray(p.pays)) { dues = p.dues; pays = p.pays; save(); switchTab('overview'); alert('导入成功！'); } else alert('数据格式不正确'); } catch { alert('导入失败'); } }; reader.readAsText(file); e.target.value = ''; }
 load();
