@@ -167,6 +167,21 @@ function getCurrentMonthInfo() {
   return { y, m, mm, name: m + '月车贷', date1: y + '-' + mm + '-01' };
 }
 
+function ensureCurrentMonthDue() {
+  const info = getCurrentMonthInfo();
+  const exists = dues.some(d => d.name === info.name && d.date === info.date1 && Number(d.amount) === 2300);
+  if (!exists) {
+    dues.push({
+      id: Date.now(),
+      name: info.name,
+      amount: 2300,
+      date: info.date1,
+      note: '自动添加'
+    });
+    save();
+  }
+}
+
 function quickFillDue() {
   const info = getCurrentMonthInfo();
   document.getElementById('dueName').value = info.name;
@@ -191,6 +206,7 @@ function load() {
     else { dues = JSON.parse(JSON.stringify(initialDues)); pays = JSON.parse(JSON.stringify(initialPays)); }
     save();
   }
+  ensureCurrentMonthDue();
 }
 function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify({ dues, pays })); }
 function calc() {
