@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>车贷还款跟踪</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background: #f5f7fa; color: #333; line-height: 1.5; padding: 12px; }
+  .container { max-width: 480px; margin: 0 auto; }
+  h1 { text-align: center; font-size: 22px; margin: 16px 0; color: #1a73e8; }
+  .summary { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+  .card { background: white; border-radius: 12px; padding: 12px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+  .card .label { font-size: 12px; color: #666; }
+  .card .value { font-size: 18px; font-weight: bold; margin-top: 4px; }
+  .card.due .value { color: #e74c3c; }
+  .card.paid .value { color: #27ae60; }
+  .card.remain .value { color: #f39c12; }
+  .section { background: white; border-radius: 12px; padding: 12px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+  .section h2 { font-size: 16px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+  .item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; }
+  .item:last-child { border-bottom: none; }
+  .item .info { flex: 1; }
+  .item .title { font-weight: 500; }
+  .item .meta { font-size: 12px; color: #888; }
+  .status { font-size: 12px; padding: 2px 8px; border-radius: 10px; }
+  .status.unpaid { background: #fdecea; color: #e74c3c; }
+  .status.paid { background: #e8f5e9; color: #27ae60; }
+  .btn { background: #1a73e8; color: white; border: none; border-radius: 8px; padding: 8px 12px; font-size: 14px; cursor: pointer; }
+  .btn-sm { padding: 4px 8px; font-size: 12px; }
+  .btn-danger { background: #e74c3c; }
+  form { display: flex; flex-direction: column; gap: 8px; }
+  input, select, textarea { padding: 8px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; }
+  .add-btn { margin-top: 8px; }
+  .hidden { display: none; }
+  .history-item { font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🚗 车贷还款跟踪</h1>
+  <div class="summary">
+    <div class="card due"><div class="label">应付合计</div><div class="value" id="totalDue">0</div></div>
+    <div class="card paid"><div class="label">已还合计</div><div class="value" id="totalPaid">0</div></div>
+    <div class="card remain"><div class="label">未还总额</div><div class="value" id="totalRemain">0</div></div>
+  </div>
+
+  <div class="section">
+    <h2>应还项目 <button class="btn btn-sm" onclick="toggleAddDue()">+ 添加</button></h2>
+    <div id="duesList"></div>
+    <form id="addDueForm" class="hidden" onsubmit="addDue(event)">
+      <input type="text" id="dueName" placeholder="项目名称（如 11月车贷）" required>
+      <input type="number" id="dueAmount" placeholder="金额（元）" required>
+      <input type="date" id="dueDate" required>
+      <input type="text" id="dueNote" placeholder="备注">
+      <button type="submit" class="btn">确认添加</button>
+    </form>
+  </div>
+
+  <div class="section">
+    <h2>还款记录 <button class="btn btn-sm" onclick="toggleAddPay()">+ 记录还款</button></h2>
+    <div id="paysList"></div>
+    <form id="addPayForm" class="hidden" onsubmit="addPay(event)">
+      <input type="number" id="payAmount" placeholder="还款金额（元）" required>
+      <input type="date" id="payDate" required>
+      <input type="text" id="payNote" placeholder="备注（如 11月给了多少）">
+      <button type="submit" class="btn">确认记录</button>
+    </form>
+  </div>
+
+  <div class="section">
+    <h2>操作</h2>
+    <button class="btn" onclick="resetData()">重置为原始数据</button>
+    <p style="font-size:12px;color:#888;margin-top:8px;">数据保存在本地浏览器中，更换设备需重新录入。可导出备份。</p>
+    <button class="btn" onclick="exportData()" style="margin-top:8px;">导出数据</button>
+    <button class="btn" onclick="importData()" style="margin-top:8px;background:#27ae60;">导入数据</button>
+    <input type="file" id="importFile" accept=".json" class="hidden" onchange="handleImport(event)">
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'carLoanTracker_v1';
+
+const initialDues = [
+  { id: 1, name: '3月车贷', amount: 2300, date: '2026-03-01', note: '未还' },
+  { id: 2, name: '4月车贷', amount: 2300, date: '2026-04-01', note: '未还' },
+  { id: 3, name: '5月车贷', amount: 2300, date: '2026-05-01', note: '未还' },
+  { id: 4, name: '6月车贷', amount: 2300, date: '2026-06-01', note: '未还' },
+  { id: 5, name: '7月车贷', amount: 2300, date: '2026-07-01', note: '未还' },
+  { id: 6, name: '8月车贷', amount: 2300, date: '2026-08-01', note: '未还' },
+  { id: 7, name: '9月车贷', amount: 2300, date: '2026-09-01', note: '未还' },
+  { id: 8, name: '10月车贷', amount: 2300, date: '2026-10-01', note: '未还' },
+  { id: 9, name: '额外借款', amount: 2000, date: '2025-12-16', note: '一次性' },
+  { id: 10, name: '保险', amount: 720, date: '2026-06-07', note: '一次性' }
+];
+
+const initialPays = [
+  { id: 1, amount: 2600, date: '2026-04-28', note: '4月给了2600' },
+  { id: 2, amount: 3000, date: '2026-06-17', note: '6月给了3000' },
+  { id: 3, amount: 1300, date: '2026-10-26', note: '' }
+];
+
+let dues = [];
+let pays = [];
+
+function load() {
+  const data = localStorage.getItem(STORAGE_KEY);
+  if (data) {
+    const parsed = JSON.parse(data);
+    dues = parsed.dues || initialDues;
+    pays = parsed.pays || initialPays;
+  } else {
+    dues = JSON.parse(JSON.stringify(initialDues));
+    pays = JSON.parse(JSON.stringify(initialPays));
+    save();
+  }
+}
+
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ dues, pays }));
+}
+
+function calc() {
+  const totalDue = dues.reduce((s, d) => s + Number(d.amount), 0);
+  const totalPaid = pays.reduce((s, p) => s + Number(p.amount), 0);
+  const remain = totalDue - totalPaid;
+  document.getElementById('totalDue').textContent = totalDue.toLocaleString();
+  document.getElementById('totalPaid').textContent = totalPaid.toLocaleString();
+  document.getElementById('totalRemain').textContent = remain.toLocaleString();
+  return { totalDue, totalPaid, remain };
+}
+
+function render() {
+  calc();
+  const duesEl = document.getElementById('duesList');
+  duesEl.innerHTML = dues.map(d => `
+    <div class="item">
+      <div class="info">
+        <div class="title">${d.name}</div>
+        <div class="meta">${d.date} · ${d.amount}元 · ${d.note || ''}</div>
+      </div>
+      <span class="status unpaid">应还</span>
+    </div>
+  `).join('');
+
+  const paysEl = document.getElementById('paysList');
+  paysEl.innerHTML = pays.map(p => `
+    <div class="item history-item">
+      <div class="info">
+        <div class="title">还款 ${p.amount}元</div>
+        <div class="meta">${p.date} · ${p.note || ''}</div>
+      </div>
+      <button class="btn btn-sm btn-danger" onclick="deletePay(${p.id})">删除</button>
+    </div>
+  `).join('') || '<div style="color:#888;padding:8px;">暂无还款记录</div>';
+}
+
+function toggleAddDue() { document.getElementById('addDueForm').classList.toggle('hidden'); }
+function toggleAddPay() { document.getElementById('addPayForm').classList.toggle('hidden'); }
+
+function addDue(e) {
+  e.preventDefault();
+  const name = document.getElementById('dueName').value;
+  const amount = Number(document.getElementById('dueAmount').value);
+  const date = document.getElementById('dueDate').value;
+  const note = document.getElementById('dueNote').value;
+  dues.push({ id: Date.now(), name, amount, date, note });
+  save(); render();
+  document.getElementById('addDueForm').reset();
+  document.getElementById('addDueForm').classList.add('hidden');
+}
+
+function addPay(e) {
+  e.preventDefault();
+  const amount = Number(document.getElementById('payAmount').value);
+  const date = document.getElementById('payDate').value;
+  const note = document.getElementById('payNote').value;
+  pays.push({ id: Date.now(), amount, date, note });
+  save(); render();
+  document.getElementById('addPayForm').reset();
+  document.getElementById('addPayForm').classList.add('hidden');
+}
+
+function deletePay(id) {
+  if (confirm('确定删除这条还款记录？')) {
+    pays = pays.filter(p => p.id !== id);
+    save(); render();
+  }
+}
+
+function resetData() {
+  if (confirm('确定重置为原始表格数据？所有本地修改将丢失。')) {
+    localStorage.removeItem(STORAGE_KEY);
+    load(); render();
+  }
+}
+
+function exportData() {
+  const data = JSON.stringify({ dues, pays }, null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'car-loan-data.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importData() { document.getElementById('importFile').click(); }
+function handleImport(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      if (parsed.dues && parsed.pays) {
+        dues = parsed.dues;
+        pays = parsed.pays;
+        save(); render();
+        alert('导入成功！');
+      } else alert('数据格式不正确');
+    } catch { alert('导入失败'); }
+  };
+  reader.readAsText(file);
+}
+
+// Init
+load();
+render();
+// Set default dates to today
+document.getElementById('dueDate').valueAsDate = new Date();
+document.getElementById('payDate').valueAsDate = new Date();
+</script>
+</body>
+</html>
